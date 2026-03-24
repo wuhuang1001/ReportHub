@@ -1,6 +1,7 @@
 #!/bin/bash
 # ReportHub 离线部署打包脚本
 # 用于 Kylin V10 aarch64 环境
+# 完全离线，所有依赖从本地打包
 
 set -e
 
@@ -22,6 +23,10 @@ PYTHON_URL="https://github.com/astral-sh/python-build-standalone/releases/downlo
 echo "=== 下载便携式 Python (aarch64 musl) ==="
 mkdir -p "$PACKAGE_DIR/python"
 curl -L "$PYTHON_URL" | tar -xz -C "$PACKAGE_DIR/python" --strip-components=1
+
+echo "=== 复制 musl 动态链接器 ==="
+# 从仓库本地复制，无需网络下载
+cp "$SCRIPT_DIR/backend/app/static/ld-musl-aarch64.so.1" "$PACKAGE_DIR/"
 
 echo "=== 下载 aarch64 musl wheel 包 ==="
 mkdir -p "$PACKAGE_DIR/wheels"
@@ -61,18 +66,18 @@ echo "=== 创建运行脚本 ==="
 cat > "$PACKAGE_DIR/install.sh" << 'EOF'
 #!/bin/bash
 # ReportHub 离线安装脚本
+# 完全离线，无需网络
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PYTHON="$SCRIPT_DIR/python/bin/python3"
 
-echo "=== 检查 musl 动态链接器 ==="
+echo "=== 安装 musl 动态链接器 ==="
 if [ ! -f /lib/ld-musl-aarch64.so.1 ]; then
-    echo "警告: 未找到 musl 动态链接器"
-    echo "请先安装 musl:"
-    echo "  curl -L https://musl.libc.org/releases/musl-1.2.5.tar.gz | tar xz"
-    echo "  cd musl-1.2.5 && ./configure --prefix=/usr/local/musl && make && make install"
-    echo "  ln -sf /usr/local/musl/lib/libc.so /lib/ld-musl-aarch64.so.1"
-    exit 1
+    cp "$SCRIPT_DIR/ld-musl-aarch64.so.1" /lib/ld-musl-aarch64.so.1
+    chmod 755 /lib/ld-musl-aarch64.so.1
+    echo "已安装 musl 动态链接器到 /lib/ld-musl-aarch64.so.1"
+else
+    echo "musl 动态链接器已存在"
 fi
 
 echo "=== 安装 Python 依赖 ==="
@@ -84,7 +89,7 @@ cd "$SCRIPT_DIR/python/lib/python3.10/site-packages"
 for pkg in lxml greenlet markupsafe sqlalchemy; do
     if [ -d "$pkg" ]; then
         cd "$pkg"
-        for f in *.cpython-310-aarch64-linux-gnu.so; do
+        for f in *.cpython-310-aarch64-linux-gnu.so 2>/dev/null; do
             [ -f "$f" ] && ln -sf "$f" "${f/gnu/musl}"
         done
         cd ..
@@ -116,25 +121,21 @@ ReportHub 离线部署包
 
 系统要求：
 - Linux aarch64 (ARM64) 架构
-- musl libc (需要 /lib/ld-musl-aarch64.so.1)
 
 安装步骤：
 1. 解压: tar -xzvf reporthub-aarch64.tar.gz
-2. 安装 musl (如果尚未安装):
-   curl -L https://musl.libc.org/releases/musl-1.2.5.tar.gz | tar xz
-   cd musl-1.2.5 && ./configure --prefix=/usr/local/musl && make && make install
-   ln -sf /usr/local/musl/lib/libc.so /lib/ld-musl-aarch64.so.1
-3. 进入目录: cd reporthub-aarch64
-4. 安装依赖: ./install.sh
-5. 启动服务: ./start.sh
-6. 访问: http://localhost:5000
+2. 进入目录: cd reporthub-aarch64
+3. 安装依赖: ./install.sh
+4. 启动服务: ./start.sh
+5. 访问: http://localhost:5000
 
 目录结构：
-├── python/     - 便携式 Python 3.10 (musl版)
-├── app/        - 应用代码
-├── wheels/     - 离线依赖包
-├── install.sh  - 安装脚本
-└── start.sh    - 启动脚本
+├── python/              - 便携式 Python 3.10 (musl版)
+├── app/                 - 应用代码
+├── wheels/              - 离线依赖包
+├── ld-musl-aarch64.so.1 - musl 动态链接器
+├── install.sh           - 安装脚本
+└── start.sh             - 启动脚本
 
 数据存储：
 - 数据库: app/backend/instance/reporthub.db
@@ -144,6 +145,9 @@ ReportHub 离线部署包
 端口配置：
 默认端口 5000，可通过环境变量修改：
   PORT=80 ./start.sh
+
+完全离线：
+本包包含所有必需依赖（包括 musl 动态链接器），无需网络连接即可安装运行。
 EOF
 
 echo "=== 打包 ==="
