@@ -89,8 +89,10 @@ cd "$SCRIPT_DIR/python/lib/python3.10/site-packages"
 for pkg in lxml greenlet markupsafe sqlalchemy; do
     if [ -d "$pkg" ]; then
         cd "$pkg"
-        for f in *.cpython-310-aarch64-linux-gnu.so 2>/dev/null; do
-            [ -f "$f" ] && ln -sf "$f" "${f/gnu/musl}"
+        for f in *.cpython-310-aarch64-linux-gnu.so; do
+            if [ -f "$f" ]; then
+                ln -sf "$f" "${f/gnu/musl}"
+            fi
         done
         cd ..
     fi
