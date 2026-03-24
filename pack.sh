@@ -56,10 +56,11 @@ cp -r "$SCRIPT_DIR/backend" "$PACKAGE_DIR/app/"
 mkdir -p "$PACKAGE_DIR/app/frontend/dist"
 cp -r "$SCRIPT_DIR/frontend/dist/"* "$PACKAGE_DIR/app/frontend/dist/"
 
-# 清理测试文件
+# 清理测试文件和缓存
 rm -rf "$PACKAGE_DIR/app/backend/outputs/"*
 rm -rf "$PACKAGE_DIR/app/backend/uploads/"*
 rm -f "$PACKAGE_DIR/app/backend/test_document.docx"
+find "$PACKAGE_DIR" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null
 
 echo "=== 创建运行脚本 ==="
 # install.sh
