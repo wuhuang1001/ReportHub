@@ -44,7 +44,8 @@ import { NIcon } from 'naive-ui'
 import {
   DocumentOutline,
   FolderOutline,
-  TimeOutline
+  TimeOutline,
+  PeopleOutline
 } from '@vicons/ionicons5'
 
 const router = useRouter()
@@ -52,10 +53,11 @@ const route = useRoute()
 const collapsed = ref(false)
 
 const currentKey = computed(() => {
-  if (route.path === '/') return 'home'
+  if (route.path === '/' || route.path === '/preview') return 'preview'
   if (route.path === '/templates') return 'templates'
   if (route.path === '/history') return 'history'
-  return 'home'
+  if (route.path === '/shared') return 'shared'
+  return 'preview'
 })
 
 function renderIcon(icon) {
@@ -64,8 +66,8 @@ function renderIcon(icon) {
 
 const menuOptions = [
   {
-    label: '文件转换',
-    key: 'home',
+    label: '智能转换',
+    key: 'preview',
     icon: renderIcon(DocumentOutline)
   },
   {
@@ -77,14 +79,20 @@ const menuOptions = [
     label: '历史记录',
     key: 'history',
     icon: renderIcon(TimeOutline)
+  },
+  {
+    label: '共享文档',
+    key: 'shared',
+    icon: renderIcon(PeopleOutline)
   }
 ]
 
 function handleMenuSelect(key) {
   const routes = {
-    home: '/',
+    preview: '/preview',
     templates: '/templates',
-    history: '/history'
+    history: '/history',
+    shared: '/shared'
   }
   router.push(routes[key])
 }

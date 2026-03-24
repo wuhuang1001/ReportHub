@@ -2,6 +2,7 @@
 
 import os
 import uuid
+import zipfile
 from datetime import datetime
 from flask import Blueprint, request, jsonify, send_file, current_app
 from werkzeug.utils import secure_filename
@@ -65,8 +66,10 @@ def convert():
 
     template_id = data.get('template_id')
     files = data['files']
-    mapping_config = data.get('mappingConfig')  # 新增：映射配置
-    rules = data.get('rules')  # 新增：识别规则
+    mapping_config = data.get('mappingConfig')  # 映射配置
+    rules = data.get('rules')  # 识别规则
+    range_start = data.get('rangeStart')  # 起始范围
+    range_end = data.get('rangeEnd')  # 结束范围
 
     # 获取模板
     template = None
@@ -99,13 +102,24 @@ def convert():
 
             # 选择转换方式
             if mapping_config:
+                # 获取识别规则：优先使用请求中的规则，否则从模板提取
+                effective_rules = rules
+                if not effective_rules and template and template.rules:
+                    # template.rules 是 dict，需要提取 headingRules
+                    if isinstance(template.rules, dict):
+                        effective_rules = template.rules.get('headingRules')
+                    else:
+                        effective_rules = template.rules
+
                 # 使用新的映射转换
-                convert_with_mapping(
+                result = convert_with_mapping(
                     input_path,
                     output_path,
                     mapping_config,
-                    rules or (template.rules if template else None),
-                    template.columns if template else None
+                    effective_rules,
+                    template.columns if template else None,
+                    range_start,
+                    range_end
                 )
             else:
                 # 使用传统转换
@@ -113,13 +127,18 @@ def convert():
                     input_path,
                     output_path,
                     template.columns if template else None,
-                    template.rules if template else None
+                    template.rules if template else None,
+                    range_start,
+                    range_end
                 )
+                result = {}
 
             output_files.append({
                 'original_name': file_info['original_name'],
                 'output_name': output_name,
-                'path': str(output_path)
+                'path': str(output_path),
+                'images': result.get('images') or [],
+                'unsupported_formats': result.get('unsupported_formats') or []
             })
 
         # 更新记录
@@ -147,5 +166,29 @@ def download_file(filename):
 
     if not file_path.exists():
         return jsonify({'error': '文件不存在'}), 404
+
+    # 检查是否需要打包（包含图片）
+    pack = request.args.get('pack', 'false').lower() == 'true'
+
+    if pack:
+        # 创建临时 ZIP 文件
+        import tempfile
+        zip_name = f"{Path(filename).stem}.zip"
+
+        with tempfile.NamedTemporaryFile(suffix='.zip', delete=False) as tmp:
+            tmp_path = tmp.name
+
+        with zipfile.ZipFile(tmp_path, 'w', zipfile.ZIP_DEFLATED) as zf:
+            # 添加 Excel 文件
+            zf.write(file_path, filename)
+
+            # 添加图片文件夹（独立目录：images/filename_stem/）
+            images_subdir = file_path.parent / 'images' / Path(filename).stem
+            if images_subdir.exists():
+                for img in images_subdir.iterdir():
+                    if img.is_file():
+                        zf.write(img, f'images/{img.name}')
+
+        return send_file(tmp_path, as_attachment=True, download_name=zip_name)
 
     return send_file(file_path, as_attachment=True)

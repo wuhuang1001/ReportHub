@@ -11,12 +11,14 @@
 
 <script setup>
 import { ref, h, onMounted } from 'vue'
-import { useMessage, NButton, NTag, NSpace } from 'naive-ui'
-import { getHistory } from '../api'
+import { useMessage, useDialog, NButton, NTag, NSpace } from 'naive-ui'
+import { getHistory, importToShared } from '../api'
 
 const message = useMessage()
+const dialog = useDialog()
 const records = ref([])
 const loading = ref(false)
+const shareDocName = ref('')
 
 const columns = [
   { title: 'ID', key: 'id', width: 60 },
@@ -25,6 +27,14 @@ const columns = [
     title: '输入文件',
     key: 'input_files',
     render: row => row.input_files?.join(', ') || '-'
+  },
+  {
+    title: '输出文件',
+    key: 'output_files',
+    render: row => {
+      if (!row.output_files?.length) return '-'
+      return row.output_files.map(f => f.output_name).join(', ')
+    }
   },
   {
     title: '状态',
@@ -43,20 +53,71 @@ const columns = [
     key: 'actions',
     render: row => {
       if (row.status !== 'success' || !row.output_files?.length) return '-'
-      return h(NSpace, null, {
-        default: () => row.output_files.map(file =>
-          h(NButton, {
+      return h(NSpace, { size: 'small' }, {
+        default: () => row.output_files.flatMap(file => {
+          const hasImages = file.images?.length > 0
+          const buttons = [
+            h(NButton, {
+              size: 'small',
+              onClick: () => downloadFile(file.output_name, false)
+            }, { default: () => '下载Excel' })
+          ]
+          // 只对有图片的文件显示ZIP下载按钮
+          if (hasImages) {
+            buttons.push(h(NButton, {
+              size: 'small',
+              type: 'primary',
+              onClick: () => downloadFile(file.output_name, true)
+            }, { default: () => '下载ZIP' }))
+          }
+          buttons.push(h(NButton, {
             size: 'small',
-            onClick: () => downloadFile(file.output_name)
-          }, { default: () => `下载 ${file.output_name}` })
-        )
+            type: 'info',
+            onClick: () => shareFile(file.output_name)
+          }, { default: () => '共享' }))
+          return buttons
+        })
       })
     }
   }
 ]
 
-function downloadFile(filename) {
-  window.open(`/api/download/${filename}`, '_blank')
+function downloadFile(filename, pack = false) {
+  const url = pack ? `/api/download/${filename}?pack=true` : `/api/download/${filename}`
+  window.open(url, '_blank')
+}
+
+async function shareFile(filename) {
+  shareDocName.value = filename.replace('.xlsx', '')
+
+  dialog.create({
+    title: '共享文档',
+    content: () => h('div', [
+      h('p', { style: 'margin-bottom: 8px' }, '输入共享文档名称：'),
+      h('input', {
+        type: 'text',
+        style: 'width: 100%; padding: 8px 12px; border: 1px solid #e0e0e6; border-radius: 3px; outline: none;',
+        placeholder: '文档名称',
+        value: shareDocName.value,
+        onInput: (e) => { shareDocName.value = e.target.value }
+      })
+    ]),
+    positiveText: '确定',
+    negativeText: '取消',
+    onPositiveClick: async () => {
+      if (!shareDocName.value.trim()) {
+        message.warning('名称不能为空')
+        return false
+      }
+      try {
+        await importToShared(filename, shareDocName.value.trim())
+        message.success('已添加到共享文档，可在"共享文档"页面查看')
+      } catch (err) {
+        message.error('操作失败: ' + (err.response?.data?.error || err.message))
+        return false
+      }
+    }
+  })
 }
 
 async function loadHistory() {

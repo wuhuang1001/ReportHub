@@ -1,3 +1,3 @@
-from .models import Template, ConversionRecord
+from .models import Template, ConversionRecord, DocumentLock, SharedDocument
 
-__all__ = ['Template', 'ConversionRecord']
+__all__ = ['Template', 'ConversionRecord', 'DocumentLock', 'SharedDocument']

@@ -36,81 +36,118 @@ cd backend && gunicorn -w 4 -b 0.0.0.0:5000 "app:create_app()"
 
 ### Backend (Flask)
 
-- **Application Factory**: `backend/app/__init__.py` - Flask app creation with SQLAlchemy and CORS
-- **Routes**: `backend/app/routes/` - REST API endpoints (main, template, conversion, history)
-- **Services**: `backend/app/services/` - Business logic, notably `converter.py` for Word→Excel conversion
-- **Models**: `backend/app/models/models.py` - SQLAlchemy models (Template, ConversionRecord)
-- **Configuration**: `backend/app/config.py` - SQLite path, upload/output folders, 50MB max upload
+- **Application Factory**: `backend/app/__init__.py` - Flask app creation with SQLAlchemy, CORS, and logging
+- **Routes**: `backend/app/routes/` - REST API endpoints:
+  - `main.py` - SPA serving and fallback routing
+  - `template.py` - Template CRUD operations
+  - `conversion.py` - Word→Excel conversion and download (with ZIP packaging for images)
+  - `preview.py` - Document structure preview and field extraction
+  - `history.py` - Conversion history listing and details
+  - `lock.py` - Document locking for concurrent editing
+  - `shared.py` - Shared document collaboration
+- **Services**: `backend/app/services/` - Business logic:
+  - `converter.py` - Core Word→Excel conversion with field extraction and image handling
+  - `structure_parser.py` - Parses document hierarchy, builds heading trees
+  - `heading_parser.py` - Recognizes headings by style/numbering/custom patterns
+  - `image_extractor.py` - Extracts images from Word documents to independent directories
+  - `excel_reader.py` - Reads/writes Excel files for shared document editing
+  - `rule_generator.py` - Generates parsing rules from user-marked samples
+- **Models**: `backend/app/models/models.py` - SQLAlchemy models (Template, ConversionRecord, DocumentLock, SharedDocument)
 
 **Dependencies**: Flask, Flask-SQLAlchemy, Flask-CORS, python-docx, openpyxl, Werkzeug
-
-The backend serves the built Vue frontend from `frontend/dist/` at the root route.
 
 ### Frontend (Vue 3)
 
 - **Entry**: `frontend/src/main.js` - Vue app with naive-ui and vue-router
-- **App Shell**: `frontend/src/App.vue` - Layout with collapsible sidebar navigation
-- **Views**: `frontend/src/views/` - Home (file conversion), Templates, History
+- **Views**: `frontend/src/views/` - Page components:
+  - `Preview.vue` - Multi-step wizard: upload → configure → preview → map fields → convert
+  - `Home.vue` - Landing page with quick actions
+  - `Templates.vue` - Template management UI
+  - `History.vue` - Conversion history browser
+  - `Shared.vue` - Shared documents collaboration
 - **API Layer**: `frontend/src/api/index.js` - Axios wrapper for backend API calls
-
-**Dependencies**: Vue 3, vue-router, naive-ui, axios, @vicons/ionicons5
+- **Router paths**: `/`, `/templates`, `/history`, `/preview`, `/shared`
 
 ### Data Flow
 
-1. User uploads Word files via frontend → `POST /api/upload`
-2. Files stored in `backend/uploads/`
-3. User triggers conversion → `POST /api/convert` with file list and optional template
-4. `converter.py` parses Word, generates Excel in `backend/outputs/`
-5. Conversion record saved to SQLite, user downloads result
+**Conversion Flow:**
+1. Upload Word files → `POST /api/upload` → stored in `backend/uploads/`
+2. Preview structure → `POST /api/preview` → returns hierarchy tree with `extractedFields`
+3. Configure: split level, title level mapping (配置项名称/漏洞名称), field mappings
+4. Convert → `POST /api/convert` with `mappingConfig`
+5. Download → Excel with images packaged in ZIP
 
-### Key Files
+**Key mappingConfig structure:**
+```json
+{
+  "splitLevel": 4,
+  "titleLevelConfig": {
+    "configItemLevel": 3,
+    "vulnerabilityLevel": 4
+  },
+  "fieldExtraction": {"enabled": false, "splitByField": "问题位置"},
+  "problemFilter": {"enabled": true, "pattern": "-问题", "mode": "include"},
+  "fieldMappings": [{"sourceField": "问题位置", "targetColumn": "软件问题位置"}]
+}
+```
 
-- `backend/app/services/converter.py`: Core Word→Excel logic using python-docx and openpyxl
-- `backend/app/routes/main.py`: Serves Vue SPA and handles fallback routing
-- `frontend/src/api/index.js`: All API calls centralized here
+## Important Patterns
 
-## Configuration
+### Null-safe dict access
 
-Environment variables (optional):
-- `SECRET_KEY`: Flask secret key (default: dev key)
-- `DATABASE_URL`: Database URL (default: SQLite)
+**Always use `or` pattern instead of default argument** - `.get(key, default)` returns `None` if key exists with `None` value:
 
-## API Endpoints
+```python
+# Wrong - returns None if key exists with None value
+data.get('field', {})
+data.get('items', [])
 
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | /api/templates | List templates |
-| POST | /api/templates | Create template |
-| GET | /api/templates/:id | Get template details |
-| PUT | /api/templates/:id | Update template |
-| DELETE | /api/templates/:id | Delete template |
-| POST | /api/templates/export | Export templates |
-| POST | /api/templates/import | Import templates |
-| POST | /api/upload | Upload Word files |
-| POST | /api/convert | Execute conversion |
-| GET | /api/download/:filename | Download converted file |
-| GET | /api/history | List conversion history |
-| GET | /api/history/:id | Get history detail |
-| GET | /health | Health check |
+# Correct - handles None values properly
+data.get('field') or {}
+data.get('items') or []
+```
 
-## Notes
+### Field extraction consistency
+
+**Preview and conversion must use the same field extraction logic.** The `_extract_fields_chinese()` function in `converter.py` extracts `{字段名: 值}` from content. This is called:
+- In `preview.py` to populate `node['extractedFields']`
+- In `converter.py` `_build_row_v2()` - **must always run**, not conditionally
+
+### Image directory structure
+
+Each conversion creates an independent image directory to avoid mixing images from different documents:
+
+```
+backend/outputs/
+├── 文档A.xlsx
+├── 文档B.xlsx
+└── images/
+    ├── 文档A/          ← Independent directory
+    │   ├── 图片-001.png
+    │   └── 图片-002.png
+    └── 文档B/          ← Independent directory
+        └── 图片-001.png
+```
+
+### Time handling
+
+Use `datetime.now()` (local time) consistently. Do not use `datetime.utcnow()`.
+
+## File Locations
 
 - SQLite database: `backend/instance/reporthub.db`
-- Uploads: `backend/uploads/` (auto-created)
-- Outputs: `backend/outputs/` (auto-created)
+- Uploads: `backend/uploads/`
+- Outputs: `backend/outputs/`
+- Images: `backend/outputs/images/{filename_stem}/`
 - Max upload size: 50MB
 - Supported formats: .docx, .doc
-- Template columns define Excel headers; `rules` field reserved for future parsing customization
 
 ## Known Issues & Workarounds
 
 ### Edge 浏览器闪烁和无法最小化问题
-
-**问题：** vue-router 在 `visibilitychange` 事件中调用 `history.replaceState` 保存滚动位置，这在 Edge 浏览器中会触发闪烁和无法最小化的异常行为。
 
 **修复位置：** `frontend/src/main.js` - 在 vue-router 初始化前拦截 `visibilitychange` 事件
 
 **注意事项：**
 - 不要在前端代码中监听 `visibilitychange` 事件并调用 `history.replaceState`
 - 不要在 App.vue 或其他组件中添加 visibilitychange/blur/focus 事件处理来"修复"浏览器问题
-- 此修复会禁用 vue-router 的滚动位置恢复功能，但对单页应用影响很小

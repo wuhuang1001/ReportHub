@@ -18,7 +18,7 @@
 
 <script setup>
 import { ref, computed, watch, h } from 'vue'
-import { NInput } from 'naive-ui'
+import { NInput, NSwitch } from 'naive-ui'
 
 const props = defineProps({
   fields: {
@@ -28,21 +28,46 @@ const props = defineProps({
   modelValue: {
     type: Object,
     default: () => ({})
+  },
+  disabledFields: {
+    type: Array,
+    default: () => []
   }
 })
 
-const emit = defineEmits(['update:modelValue'])
+const emit = defineEmits(['update:modelValue', 'update:disabledFields'])
 
 // 内部映射数据
 const mapping = ref({ ...props.modelValue })
+const disabledSet = ref(new Set(props.disabledFields))
 
 // 表格列定义
 const columns = [
   {
+    title: '启用',
+    key: 'enabled',
+    width: 60,
+    render: (row) => h(NSwitch, {
+      value: !disabledSet.value.has(row.field),
+      onUpdateValue: (val) => {
+        if (val) {
+          disabledSet.value.delete(row.field)
+        } else {
+          disabledSet.value.add(row.field)
+        }
+        emit('update:disabledFields', Array.from(disabledSet.value))
+      }
+    })
+  },
+  {
     title: '识别字段',
     key: 'field',
     width: 150,
-    render: (row) => h('span', { style: 'font-weight: 500' }, row.field)
+    render: (row) => h('span', {
+      style: disabledSet.value.has(row.field)
+        ? 'color: #999; text-decoration: line-through'
+        : 'font-weight: 500'
+    }, row.field)
   },
   {
     title: 'Excel 列名',
@@ -54,7 +79,8 @@ const columns = [
         emit('update:modelValue', { ...mapping.value })
       },
       placeholder: '输入 Excel 列名',
-      size: 'small'
+      size: 'small',
+      disabled: disabledSet.value.has(row.field)
     })
   }
 ]
@@ -81,6 +107,11 @@ watch(() => props.fields, (fields) => {
   })
   emit('update:modelValue', { ...mapping.value })
 }, { immediate: true })
+
+// 监听外部禁用字段变化
+watch(() => props.disabledFields, (val) => {
+  disabledSet.value = new Set(val)
+}, { deep: true })
 
 // 暴露方法
 defineExpose({

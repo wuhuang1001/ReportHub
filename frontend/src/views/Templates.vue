@@ -53,6 +53,16 @@
         </n-button>
       </template>
 
+      <!-- 基本信息 -->
+      <n-space vertical style="margin-bottom: 16px">
+        <n-form-item label="模板名称" required>
+          <n-input v-model:value="formData.name" placeholder="请输入模板名称" />
+        </n-form-item>
+        <n-form-item label="描述">
+          <n-input v-model:value="formData.description" placeholder="模板描述（可选）" />
+        </n-form-item>
+      </n-space>
+
       <!-- Tab 切换 -->
       <n-tabs v-model:value="activeTab" type="line">
         <n-tab-pane name="columns" tab="列定义">

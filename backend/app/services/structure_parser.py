@@ -329,7 +329,10 @@ class DocumentStructureParser:
                 "content": block.content if block else "",
                 "index": node.index,
                 "matchType": node.match_type,
-                "parentPath": parent_path  # 父标题路径
+                "parentPath": parent_path,  # 父标题路径
+                # 新增：内容范围信息，用于图片匹配
+                "contentStartIndex": block.start_index if block else node.index + 1,
+                "contentEndIndex": block.end_index if block else node.index + 1
             })
 
         return flattened
@@ -340,12 +343,12 @@ class DocumentStructureParser:
             level=data["level"],
             text=data["text"],
             index=data["index"],
-            content_preview=data.get("contentPreview", ""),
-            content=data.get("content", ""),
-            match_type=data.get("matchType", ""),
-            matched_pattern=data.get("matchedPattern", "")
+            content_preview=data.get("contentPreview") or "",
+            content=data.get("content") or "",
+            match_type=data.get("matchType") or "",
+            matched_pattern=data.get("matchedPattern") or ""
         )
-        for child in data.get("children", []):
+        for child in data.get("children") or []:
             node.children.append(self._dict_to_node(child))
         return node
 

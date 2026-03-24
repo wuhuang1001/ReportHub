@@ -6,6 +6,7 @@ import Home from './views/Home.vue'
 import Templates from './views/Templates.vue'
 import History from './views/History.vue'
 import Preview from './views/Preview.vue'
+import Shared from './views/Shared.vue'
 
 // 修复 Edge 浏览器闪烁和无法最小化问题
 // vue-router 在 visibilitychange 事件中调用 history.replaceState 保存滚动位置
@@ -21,7 +22,8 @@ const routes = [
   { path: '/', component: Home },
   { path: '/templates', component: Templates },
   { path: '/history', component: History },
-  { path: '/preview', component: Preview }
+  { path: '/preview', component: Preview },
+  { path: '/shared', component: Shared }
 ]
 
 const router = createRouter({

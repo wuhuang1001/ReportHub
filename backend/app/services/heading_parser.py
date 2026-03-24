@@ -70,7 +70,11 @@ class HeadingRecognizer:
 
         Args:
             rules: 识别规则列表，如果为 None 则使用默认规则
+                   也可以传入包含 headingRules 键的 dict
         """
+        # 处理 rules 可能是 dict 的情况（从模板传入）
+        if isinstance(rules, dict):
+            rules = rules.get('headingRules')
         self.rules = self._parse_rules(rules or self._default_rules())
         self._compiled_patterns = {}  # 编译后的正则缓存
 
@@ -116,11 +120,11 @@ class HeadingRecognizer:
         rules = []
         for r in rules_data:
             rule = HeadingRule(
-                id=r.get('id', ''),
-                type=r.get('type', 'custom'),
+                id=r.get('id') or '',
+                type=r.get('type') or 'custom',
                 enabled=r.get('enabled', True),
                 priority=r.get('priority', 1),
-                config=r.get('config', {})
+                config=r.get('config') or {}
             )
             rules.append(rule)
         # 按优先级排序
@@ -179,8 +183,8 @@ class HeadingRecognizer:
             HeadingInfo 或 None
         """
         style_name = paragraph.style.name if paragraph.style else ""
-        style_patterns = config.get('stylePatterns', [])
-        level_mapping = config.get('levelMapping', {})
+        style_patterns = config.get('stylePatterns') or []
+        level_mapping = config.get('levelMapping') or {}
 
         # 检查样式名是否匹配
         for pattern in style_patterns:
@@ -222,15 +226,18 @@ class HeadingRecognizer:
             HeadingInfo 或 None
         """
         text = paragraph.text.strip()
-        patterns = config.get('patterns', DEFAULT_NUMBERING_PATTERNS)
+        patterns = config.get('patterns') or DEFAULT_NUMBERING_PATTERNS
 
         # 按特异性排序（正则长度越长，特异性越高）
-        sorted_patterns = sorted(patterns, key=lambda p: len(p['regex']), reverse=True)
+        sorted_patterns = sorted(patterns, key=lambda p: len(p.get('regex', '')), reverse=True)
 
         for pattern_info in sorted_patterns:
-            regex = pattern_info['regex']
-            level = pattern_info['level']
-            name = pattern_info.get('name', '')
+            regex = pattern_info.get('regex', '')
+            level = pattern_info.get('level', 1)
+            name = pattern_info.get('name') or ''
+
+            if not regex:
+                continue
 
             try:
                 compiled = self._compile_pattern(regex)
@@ -267,10 +274,10 @@ class HeadingRecognizer:
             HeadingInfo 或 None
         """
         text = paragraph.text.strip()
-        patterns = config.get('patterns', [])
+        patterns = config.get('patterns') or []
 
         for pattern_info in patterns:
-            regex = pattern_info.get('regex', '')
+            regex = pattern_info.get('regex') or ''
             level = pattern_info.get('level', 1)
 
             if not regex:
@@ -314,4 +321,7 @@ class HeadingRecognizer:
 
     def update_rules(self, rules: List[Dict]):
         """更新识别规则"""
-        self.rules = self._parse_rules(rules)
+        # 处理 rules 可能是 dict 的情况
+        if isinstance(rules, dict):
+            rules = rules.get('headingRules')
+        self.rules = self._parse_rules(rules or self._default_rules())

@@ -26,8 +26,8 @@ def create_template():
     template = Template(
         name=data['name'],
         description=data.get('description', ''),
-        columns=data.get('columns', []),
-        rules=data.get('rules', {})
+        columns=data.get('columns') or [],
+        rules=data.get('rules') or {}
     )
 
     db.session.add(template)
@@ -85,7 +85,7 @@ def delete_template(template_id):
 def export_templates():
     """导出模板为 JSON 文件"""
     data = request.get_json()
-    template_ids = data.get('ids', [])
+    template_ids = data.get('ids') or []
 
     if not template_ids:
         return jsonify({'error': '请选择要导出的模板'}), 400
@@ -137,7 +137,7 @@ def import_templates():
     except Exception as e:
         return jsonify({'error': f'读取文件失败: {str(e)}'}), 400
 
-    templates_data = data.get('templates', [])
+    templates_data = data.get('templates') or []
     if not templates_data:
         return jsonify({'error': '文件中没有模板数据'}), 400
 
@@ -148,9 +148,9 @@ def import_templates():
 
         template = Template(
             name=t['name'],
-            description=t.get('description', ''),
-            columns=t.get('columns', []),
-            rules=t.get('rules', {})
+            description=t.get('description') or '',
+            columns=t.get('columns') or [],
+            rules=t.get('rules') or {}
         )
         db.session.add(template)
         imported.append(t['name'])

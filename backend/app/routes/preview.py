@@ -10,6 +10,8 @@ from pathlib import Path
 from docx import Document
 
 from ..services.structure_parser import DocumentStructureParser
+from ..services.rule_generator import generate_rules_from_samples
+from ..services.converter import _extract_fields_chinese
 
 preview_bp = Blueprint('preview', __name__)
 
@@ -57,11 +59,26 @@ def preview_document():
 
         # 获取识别规则
         rules_data = data.get('rules') or {}
-        heading_rules = rules_data.get('headingRules', None)
+        heading_rules = rules_data.get('headingRules')
 
         # 创建解析器并解析
         parser = DocumentStructureParser(heading_rules)
         result = parser.parse(doc)
+
+        # 提取字段：遍历层级树，从每个节点的内容中提取字段
+        detected_fields = set()
+
+        def collect_fields(nodes):
+            for node in nodes:
+                if node.get('content'):
+                    fields = _extract_fields_chinese(node['content'])
+                    detected_fields.update(fields.keys())
+                    # 在节点中添加提取的字段值
+                    node['extractedFields'] = fields
+                if node.get('children'):
+                    collect_fields(node['children'])
+
+        collect_fields(result['hierarchyTree'])
 
         return jsonify({
             'success': True,
@@ -69,7 +86,8 @@ def preview_document():
                 'hierarchyTree': result['hierarchyTree'],
                 'levelStats': result['levelStats'],
                 'detectedHeadings': result['headings'],
-                'totalParagraphs': result['totalParagraphs']
+                'totalParagraphs': result['totalParagraphs'],
+                'detectedFields': list(detected_fields)
             }
         })
 
@@ -186,3 +204,90 @@ def get_default_rules():
         'success': True,
         'rules': default_rules
     })
+
+
+@preview_bp.route('/generate-rules', methods=['POST'])
+def generate_rules():
+    """
+    根据用户标记的样本生成规则
+
+    请求体: {
+        "samples": [
+            {"text": "1.1 登录模块", "type": "heading", "level": 2},
+            {"text": "问题位置：登录页面", "type": "field", "fieldName": "问题位置"},
+            ...
+        ]
+    }
+
+    返回: {
+        "success": true,
+        "rules": {...}
+    }
+    """
+    try:
+        data = request.get_json()
+        if not data:
+            return jsonify({'success': False, 'error': '请求数据无效'}), 400
+
+        samples = data.get('samples') or []
+        if not samples:
+            return jsonify({'success': False, 'error': '缺少样本数据'}), 400
+
+        # 生成规则
+        rules = generate_rules_from_samples(samples)
+
+        return jsonify({
+            'success': True,
+            'rules': rules
+        })
+
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify({
+            'success': False,
+            'error': f'生成规则失败: {str(e)}'
+        }), 500
+
+
+@preview_bp.route('/test-rules', methods=['POST'])
+def test_rules():
+    """
+    测试规则效果
+
+    请求体: {
+        "rules": {...},
+        "samples": [...]
+    }
+
+    返回: {
+        "success": true,
+        "result": {"matched": int, "total": int, "details": [...]}
+    }
+    """
+    try:
+        from ..services.rule_generator import RuleGenerator
+
+        data = request.get_json()
+        if not data:
+            return jsonify({'success': False, 'error': '请求数据无效'}), 400
+
+        rules = data.get('rules') or {}
+        samples = data.get('samples') or []
+
+        if not rules or not samples:
+            return jsonify({'success': False, 'error': '缺少规则或样本数据'}), 400
+
+        generator = RuleGenerator()
+        result = generator.test_rules(rules, samples)
+
+        return jsonify({
+            'success': True,
+            'result': result
+        })
+
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify({
+            'success': False,
+            'error': f'测试规则失败: {str(e)}'
+        }), 500

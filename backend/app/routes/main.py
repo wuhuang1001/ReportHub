@@ -46,6 +46,7 @@ def health():
 @main_bp.route('/templates')
 @main_bp.route('/history')
 @main_bp.route('/preview')
+@main_bp.route('/shared')
 def spa_fallback():
     """SPA 路由回退"""
     return index()
