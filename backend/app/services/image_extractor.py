@@ -113,9 +113,8 @@ class ImageExtractor:
 
         for drawing in drawings:
             # 查找 blip 元素（图片引用）
-            blips = drawing.xpath('.//a:blip', namespaces={
-                'a': 'http://schemas.openxmlformats.org/drawingml/2006/main'
-            })
+            # 使用 findall() 方法 + Clark 表示法，兼容 lxml 6.0
+            blips = drawing.findall('.//{http://schemas.openxmlformats.org/drawingml/2006/main}blip')
 
             for blip in blips:
                 # 获取嵌入的图片 ID
